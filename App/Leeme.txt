@@ -1,0 +1,41 @@
+BT Mic Guard
+
+Evita que macOS use el micrófono de tus audífonos Bluetooth, que es lo que
+baja la calidad del sonido cuando una app graba o entras a una llamada.
+A cambio, te escucharán por el micrófono del Mac.
+
+
+INSTALARLA
+
+1. Arrastra "BT Mic Guard" a la carpeta Aplicaciones y ábrela desde ahí.
+
+2. La primera vez, macOS la bloqueará porque Apple no la ha verificado.
+   Si confías en quien te la dio:
+   - Haz clic en "Listo", no en "Mover al basurero".
+   - Abre Configuración del Sistema > Privacidad y seguridad y baja hasta
+     la sección Seguridad.
+   - Haz clic en "Abrir de todos modos" y confirma con tu contraseña.
+     El botón aparece durante cerca de una hora después de intentar abrirla.
+
+3. Busca el ícono de unos audífonos en la barra de menús. Haz clic en él para
+   ver qué micrófono se usa, pausar la protección o elegir otro.
+
+
+QUÉ CAMBIA EN TU MAC
+
+Solo la entrada de audio predeterminada, la misma que eliges en Configuración
+del Sistema > Sonido. No graba, no usa internet y no pide permisos.
+
+
+LO QUE NO HACE
+
+- Si una app tiene elegidos los audífonos en sus propios ajustes, usará su
+  micrófono igual. El ícono cambia a una advertencia y el panel dice cuál es.
+- Es experimental. Se probó en un solo Mac, con macOS 26 y unos WF-1000XM6.
+
+
+QUITARLA
+
+Apaga "Abrir al iniciar sesión", haz clic en "Salir" y lleva la app al
+basurero. Sus ajustes quedan en la carpeta btmicguard, dentro de
+~/Library/Application Support. También puedes borrarla.

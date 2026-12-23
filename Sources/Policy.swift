@@ -92,6 +92,50 @@ struct Backoff {
     }
 }
 
+/// What the app's panel says. Pure, so that every case is tested without a screen.
+struct PanelText: Equatable {
+    let symbol: String  // SF Symbol
+    let title: String
+    let detail: String
+    var isWarning: Bool { symbol == "exclamationmark.triangle.fill" }
+
+    static func warning(_ title: String, _ detail: String) -> PanelText {
+        PanelText(symbol: "exclamationmark.triangle.fill", title: title, detail: detail)
+    }
+}
+
+/// `headsetApp` is the app using a Bluetooth mic right now, `gaveUp` whether the back-off is on, and
+/// `watching` whether CoreAudio accepted the listeners.
+func panelText(input: Device?, decision: Decision = .keep(""), paused: Bool = false, headsetApp: String? = nil,
+               gaveUp: Bool = false, lidClosed: Bool = false, watching: Bool = true) -> PanelText {
+    let onHeadset = input?.transport == .bluetooth
+    if paused {
+        return PanelText(symbol: "pause.circle.fill", title: "Protección en pausa", detail: onHeadset
+            ? "macOS usa el micrófono de «\(input?.name ?? "")». Mientras una app lo use, todo se oirá peor."
+            : "Si conectas tus audífonos, macOS puede usar su micrófono y bajar la calidad.")
+    }
+    if !watching {
+        return .warning("No puedo vigilar el audio", "macOS no responde. Volveré a intentarlo en unos segundos.")
+    }
+    if let headsetApp {
+        return .warning("\(headsetApp) usa el micrófono de tus audífonos",
+                        "Por eso se oye peor. Elige otro micrófono en esa app o reinicia la grabación.")
+    }
+    if onHeadset, case .switchTo = decision {
+        return .warning("El micrófono sigue en tus audífonos", gaveUp
+            ? "Otra app insiste en usarlo. Volveré a intentarlo en un minuto."
+            : "macOS no dejó cambiarlo. Prueba a elegir otro aquí abajo.")
+    }
+    if onHeadset {
+        return .warning("No hay otro micrófono disponible", lidClosed
+            ? "Con la tapa cerrada, el del Mac no funciona. Ábrela o conecta otro."
+            : "Conecta uno para que tus audífonos mantengan su calidad.")
+    }
+    return PanelText(symbol: "checkmark.shield.fill", title: "Protección activa",
+                     detail: input.map { "macOS usa «\($0.name)» en lugar del de tus audífonos." }
+                         ?? "No hay ningún micrófono conectado.")
+}
+
 struct Options: Equatable {
     var command = "help"
     var dryRun = false

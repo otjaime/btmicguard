@@ -14,6 +14,7 @@ let stateDir = URL(fileURLWithPath: environment["BTMICGUARD_STATE_DIR"]
 let pauseFlag = stateDir.appendingPathComponent("paused")
 let previousInputFile = stateDir.appendingPathComponent("previous-input")
 let lastMicFile = stateDir.appendingPathComponent("last-mic")
+let welcomedFile = stateDir.appendingPathComponent("welcomed")  // the app has shown its panel once
 
 var logSink: (String) -> Void = { print($0) }  // the listener test swaps this to capture lines
 func log(_ message: String) { logSink("\(ISO8601DateFormatter().string(from: Date())) \(message)") }
@@ -48,6 +49,13 @@ func readIDs(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
     var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
     guard AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &ids) == noErr else { return [] }
     return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+}
+
+/// Runs `handler` on the main queue whenever the property changes. False if CoreAudio refuses.
+@discardableResult
+func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ handler: @escaping () -> Void) -> Bool {
+    var addr = address(selector)
+    return AudioObjectAddPropertyListenerBlock(object, &addr, DispatchQueue.main) { _, _ in handler() } == noErr
 }
 
 func fourCC(_ code: UInt32) -> String {
@@ -94,17 +102,36 @@ func readLidClosed() -> Bool {
     return (value?.takeRetainedValue() as? Bool) ?? false  // the key is absent on desktop Macs
 }
 
-/// The four calls the guard depends on, swappable so the tests can simulate a headset taking over
-/// the input without touching the real audio setup.
+/// An app with an input stream open, and the devices it reads from.
+struct Capture {
+    let pid: pid_t
+    let bundleID: String
+    let devices: [AudioObjectID]
+}
+
+func readCaptures() -> [Capture] {  // empty on the older macOS versions without process objects
+    readIDs(systemObject, kAudioHardwarePropertyProcessObjectList)
+        .filter { read($0, kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1 }
+        .map { Capture(pid: read($0, kAudioProcessPropertyPID, as: pid_t.self) ?? -1,
+                       bundleID: readString($0, kAudioProcessPropertyBundleID) ?? "?",
+                       devices: readIDs($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput)) }
+}
+
+/// The calls the guard depends on, swappable so the tests can simulate a headset taking over the
+/// input without touching the real audio setup.
 struct HAL {
     var devices: () -> [Device] = readDevices
     var defaultInput: () -> AudioObjectID = readDefaultInput
     var setDefaultInput: (AudioObjectID) -> OSStatus = writeDefaultInput
     var lidClosed: () -> Bool = readLidClosed
+    var isRunning: (AudioObjectID) -> Bool = {
+        read($0, kAudioDevicePropertyDeviceIsRunningSomewhere, as: UInt32.self) == 1
+    }
+    var captures: () -> [Capture] = readCaptures
 }
 var hal = HAL()
 
-// MARK: - Guard state (three small files; nothing else is persisted)
+// MARK: - Guard state (a few small files; nothing else is persisted)
 
 var isPaused: Bool { FileManager.default.fileExists(atPath: pauseFlag.path) }
 
@@ -168,30 +195,51 @@ func enforce(_ options: Options, trigger: String) -> Bool {
     return status == noErr
 }
 
+/// Called after every audio event, so that the app can update what it shows.
+var onChange: () -> Void = {}
+/// False while CoreAudio refuses the listeners, which means that nothing is being protected.
+private(set) var isWatching = false
+private var registration = 0
+
 /// Registers the listeners and applies the policy once. The caller keeps the main queue running.
-func startWatching(_ options: Options) -> Bool {
-    let triggers = [(kAudioHardwarePropertyDefaultInputDevice, "default input changed"),
-                    (kAudioHardwarePropertyDevices, "devices changed"),
-                    (kAudioHardwarePropertyServiceRestarted, "audio service restarted")]
-    for (selector, trigger) in triggers {
-        var addr = address(selector)
-        let status = AudioObjectAddPropertyListenerBlock(systemObject, &addr, DispatchQueue.main) { _, _ in
+func startWatching(_ options: Options) {
+    registration += 1
+    let current = registration
+    isWatching = [(kAudioHardwarePropertyDefaultInputDevice, "default input changed"),
+                  (kAudioHardwarePropertyDevices, "devices changed"),
+                  (kAudioHardwarePropertyServiceRestarted, "audio service restarted")].allSatisfy { selector, trigger in
+        listen(systemObject, selector) {
+            guard current == registration else { return }  // superseded, in case it outlived a restart
             if selector == kAudioHardwarePropertyServiceRestarted {
-                // Apple: when the audio service restarts, listeners must be added again. Exit so that
-                // launchd starts a fresh guard, instead of staying alive without protecting anything.
-                log("\(trigger): exiting to start over")
-                exit(1)
+                // Apple: when the audio service restarts, clients must add their listeners again.
+                log("\(trigger): listening again")
+                startWatching(options)
+            } else {
+                enforce(options, trigger: trigger)
             }
-            _ = enforce(options, trigger: trigger)
+            onChange()
         }
-        guard status == noErr else {
-            log("could not listen for \"\(trigger)\" (OSStatus \(status))")
-            return false
-        }
+    }
+    if !isWatching {
+        log("could not listen for audio changes; trying again in 5s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { startWatching(options); onChange() }
     }
     // ponytail: the lid is only re-read on audio events (no IOKit lid notification), so opening
     // the lid does not re-evaluate until the next device/default change. Add one if it matters.
-    return enforce(options, trigger: "start")
+    enforce(options, trigger: "start")
+}
+
+/// A microphone picked by hand in the app. A Bluetooth one also pauses the guard, which would undo
+/// it at once; any other one resumes it, and becomes the one to go back to.
+func choose(_ device: Device, _ options: Options) -> Bool {
+    if options.dryRun {
+        log("[dry-run] would use \"\(device.name)\"")
+        return true
+    }
+    let onHeadset = device.transport == .bluetooth
+    try? setPaused(onHeadset)
+    if !onHeadset { save(device.uid, to: lastMicFile) }
+    return hal.setDefaultInput(device.id) == noErr
 }
 
 func restore(_ options: Options) -> Bool {
@@ -237,7 +285,7 @@ func printStatus(_ options: Options) {
     print("\nInput devices (* = default):")
     for device in devices where device.hasInput {
         var line = " \(device.id == inputID ? "*" : " ") \(device.name) [\(device.transport.label)]"
-        if read(device.id, kAudioDevicePropertyDeviceIsRunningSomewhere, as: UInt32.self) == 1 {
+        if hal.isRunning(device.id) {
             line += device.transport == .bluetooth ? "  <- IN USE: expect hands-free (low) quality" : "  <- in use"
         }
         print(line)
@@ -251,16 +299,10 @@ func printStatus(_ options: Options) {
         print("   not available on this macOS version")
         return
     }
-    let capturing = readIDs(systemObject, kAudioHardwarePropertyProcessObjectList).filter {
-        read($0, kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1
-    }
-    if capturing.isEmpty { print("   none") }
-    for process in capturing {
-        let pid = read(process, kAudioProcessPropertyPID, as: pid_t.self) ?? -1
-        let bundle = readString(process, kAudioProcessPropertyBundleID) ?? ""
-        let inputs = readIDs(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput).map { id in
-            devices.first { $0.id == id }?.name ?? "private device \(id)"
-        }
-        print("   \(bundle.isEmpty ? "?" : bundle) (pid \(pid)) <- \(inputs.joined(separator: ", "))")
+    let captures = hal.captures()
+    if captures.isEmpty { print("   none") }
+    for capture in captures {
+        let inputs = capture.devices.map { id in devices.first { $0.id == id }?.name ?? "private device \(id)" }
+        print("   \(capture.bundleID) (pid \(capture.pid)) <- \(inputs.joined(separator: ", "))")
     }
 }

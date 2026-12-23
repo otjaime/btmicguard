@@ -2,7 +2,11 @@
 
 Evita que macOS use el micrófono de tus audífonos Bluetooth como entrada predeterminada, para que no bajen a calidad de llamada cuando una app graba. Devuelve la entrada al micrófono que usabas antes, o al del Mac, y no toca la salida.
 
-**Estado: experimental.** Funcionó en el único equipo probado, un MacBook Pro con macOS 26.6.2 y unos WF-1000XM6. Faltan reuniones reales, el reposo y otros equipos: ver [Qué está comprobado](#qué-está-comprobado).
+Se puede usar como [app en la barra de menús](#la-app) o desde la [línea de comandos](#la-línea-de-comandos).
+
+<img src="docs/panel.png" width="384" alt="Panel de la app: dice «Protección activa» y tiene los controles «Proteger el sonido», «Micrófono», «Abrir al iniciar sesión» y «Salir».">
+
+**Estado: experimental.** Funcionó en el único equipo probado, un MacBook Pro con macOS 26.6.2 y unos WF-1000XM6. Faltan reuniones reales, el reposo, otros equipos y usar la app con audífonos reales: ver [Qué está comprobado](#qué-está-comprobado).
 
 ## Por qué ocurre
 
@@ -10,13 +14,42 @@ En Bluetooth clásico, los audífonos tienen dos modos: uno para escuchar en alt
 
 Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Con unos WF-1000XM6, el registro de macOS 26.6.2 solo ofrece en modo llamada los códecs CVSD y mSBC, sin estéreo. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
 
-Elegir el micrófono del Mac una vez en Ajustes no basta. En el equipo probado, macOS pasó la entrada a los audífonos en las tres conexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
+Elegir el micrófono del Mac una vez en Configuración del Sistema no basta. En el equipo probado, macOS pasó la entrada a los audífonos en las tres conexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
 
-**El costo:** te escucharán por el micrófono del Mac, o por el que usabas antes, y no por el de los audífonos. Si estás lejos del Mac o en un lugar ruidoso, puede convenirte más el de los audífonos: usa `pause`.
+**El costo:** te escucharán por el micrófono del Mac, o por el que usabas antes, y no por el de los audífonos. Si estás lejos del Mac o en un lugar ruidoso, puede convenirte más el de los audífonos: elígelo en la app o usa `pause`.
 
-## Uso
+## La app
 
-Necesitas las Command Line Tools de Xcode. No hay otras dependencias.
+Necesitas un Mac con Apple silicon y macOS 13 o posterior.
+
+1. Abre `BT-Mic-Guard-0.1.dmg` y arrastra **BT Mic Guard** a Aplicaciones. Si no tienes el archivo, `make dmg` lo crea en `build/`.
+2. Ábrela. Si la descargaste, macOS la bloqueará la primera vez: ver [Si macOS la bloquea](#si-macos-la-bloquea).
+3. Busca el ícono de audífonos en la barra de menús. La primera vez, su panel se abre solo.
+
+| En el panel | Qué hace |
+|---|---|
+| Proteger el sonido | Pausa o reanuda la protección. |
+| Micrófono | Cambia la entrada predeterminada. Si eliges el de tus audífonos, la protección se pausa para respetarlo. Si eliges otro, se reanuda y vuelve a ese cuando los audífonos tomen la entrada. |
+| Abrir al iniciar sesión | Viene apagado. |
+| Salir | Cierra la app, que deja de proteger. |
+
+El ícono se atenúa en pausa. Cambia a una advertencia cuando una app usa el micrófono de los audífonos, y el panel dice cuál es.
+
+Si no ves el ícono, abre la app otra vez desde Aplicaciones: el panel aparece aunque el ícono esté oculto. Si antes la usabas con `make install`, quítala con `make uninstall`, porque la app hace lo mismo.
+
+### Si macOS la bloquea
+
+La app no está firmada con una cuenta de desarrollador de Apple ni notarizada, así que macOS no puede verificarla. Los pasos son los de la [guía de Apple](https://support.apple.com/es-lamr/guide/mac-help/mh40616/mac), que advierte que saltarse este bloqueo es la forma más común en que un Mac se infecta con malware. Hazlo solo si confías en quien te la dio:
+
+1. En el aviso, haz clic en **Listo**, no en **Mover al basurero**.
+2. Abre Configuración del Sistema > Privacidad y seguridad y baja hasta Seguridad.
+3. Haz clic en **Abrir de todos modos** y confirma con tu contraseña. El botón dura cerca de una hora después del intento.
+
+Si la compilas en tu propio Mac, este bloqueo no aparece.
+
+## La línea de comandos
+
+Necesitas las Command Line Tools de Xcode, igual que para compilar la app. No hay otras dependencias.
 
 ```sh
 make                        # compila build/btmicguard
@@ -41,20 +74,21 @@ Cuando saca a los audífonos de la entrada, elige el primero que esté conectado
 
 ## Qué cambia y cómo revertirlo
 
-Lo único que modifica en el sistema es la entrada de audio predeterminada, la misma que eliges en Ajustes del Sistema > Sonido > Entrada. No abre ningún micrófono, no graba, no usa la red y no pide permisos.
+Lo único que modifica en el sistema es la entrada de audio predeterminada, la misma que eliges en Configuración del Sistema > Sonido > Entrada. No abre ningún micrófono, no graba, no usa la red y no pide permisos.
 
 | Para… | Haz esto |
 |---|---|
-| Detenerla | Ctrl-C. La entrada se queda como está. |
-| Usar el micrófono de los audífonos por un rato | `pause` y elígelo en Ajustes, o directamente `restore`. Después, `resume`. |
-| Quitar el arranque automático y todos sus archivos | `make uninstall` |
-| Volver atrás a mano | Elige la entrada que quieras en Ajustes del Sistema > Sonido. |
+| Detenerla | **Salir** en la app, o Ctrl-C en la terminal. La entrada se queda como está. |
+| Usar el micrófono de los audífonos por un rato | Elígelo en el panel de la app. En la terminal, `restore`; después, `resume`. |
+| Quitar la app | Apaga «Abrir al iniciar sesión», elige **Salir** y lleva la app al basurero. Borra también la carpeta de abajo. |
+| Quitar lo que instaló `make install` | `make uninstall` |
+| Volver atrás a mano | Elige la entrada que quieras en Configuración del Sistema > Sonido. |
 
-Guarda hasta tres archivos en `~/Library/Application Support/btmicguard/`: `paused`, si está en pausa; `previous-input`, con el identificador del micrófono Bluetooth reemplazado, y `last-mic`, con el del último micrófono físico que usaste. `previous-input` puede incluir la dirección Bluetooth de los audífonos. Nada de esto sale del Mac.
+Guarda hasta cuatro archivos en `~/Library/Application Support/btmicguard/`: `paused`, si está en pausa; `previous-input`, con el identificador del micrófono Bluetooth reemplazado; `last-mic`, con el del micrófono al que debe volver, y `welcomed`, si la app ya mostró su panel una vez. `previous-input` puede incluir la dirección Bluetooth de los audífonos. Nada de esto sale del Mac.
 
-## Arranque automático (opcional)
+## Arranque automático sin la app (opcional)
 
-Nada se inicia solo a menos que lo pidas:
+Con la app, basta con «Abrir al iniciar sesión». Desde la línea de comandos:
 
 ```sh
 make install     # inicia la herramienta ahora y en cada inicio de sesión
@@ -62,8 +96,6 @@ make uninstall   # la detiene y borra el agente, el binario copiado, el registro
 ```
 
 macOS puede avisarte de que se agregó un elemento en segundo plano. El registro queda en `~/Library/Logs/btmicguard.log`. Para usar `--prefer`, edita `launchd.plist` antes de instalar. Para actualizar, ejecuta `make install` otra vez.
-
-Si el servicio de audio de macOS se reinicia, la herramienta se cierra y macOS la vuelve a abrir. Si la iniciaste a mano con `run`, tienes que ejecutarla de nuevo.
 
 La copia instalada no depende del repositorio. Para pausarla, reanudarla o revertir sin él:
 
@@ -80,10 +112,10 @@ rm -rf ~/Library/Application\ Support/btmicguard ~/Library/LaunchAgents/local.bt
 
 ## Límites conocidos
 
-- **Solo cubre apps que siguen la entrada predeterminada.** Si una app tiene los audífonos elegidos en su propio selector, abrirá su micrófono igual. `status` muestra qué app está usando cuál.
+- **Solo cubre apps que siguen la entrada predeterminada.** Si una app tiene los audífonos elegidos en su propio selector, abrirá su micrófono igual. El panel de la app y `status` muestran cuál es.
 - **Una app que ya tenía abierto el micrófono puede seguir con el anterior.** Reinicia la grabación o la llamada. En Chrome hay [reportes](https://zenn.dev/portalkeyinc/articles/4892e6d57ace70) de que a veces ni eso basta; ahí conviene elegir el micrófono del Mac en la propia app.
-- **Puede oírse un corte de 1 a 2 segundos.** Si los audífonos toman la entrada mientras suena música, una app abierta puede pedir el modo llamada antes de que la herramienta la recupere. En las pruebas lo hizo WhatsApp sin estar grabando. No ocurrió en las dos reconexiones reales.
-- **También deshace tu elección** si escoges el micrófono Bluetooth a propósito. Usa `pause` antes.
+- **Puede oírse un corte de 1 a 2 segundos.** Si los audífonos toman la entrada mientras suena música, una app abierta puede pedir el modo llamada antes de que la herramienta la recupere. En las pruebas lo hizo WhatsApp sin estar grabando. No ocurrió en las tres reconexiones reales que revisé.
+- **También deshace tu elección** si escoges el micrófono Bluetooth en Configuración del Sistema. Elígelo en el panel de la app, o usa `pause` antes.
 - **Con la tapa cerrada no usa el micrófono integrado**, porque el hardware lo desconecta ([Apple](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Solo actúa si hay otro al que volver: uno de `--prefer` o el último micrófono físico que usaste. Al abrir la tapa, espera al siguiente cambio de audio para volver a evaluar.
 - **Un Mac sin micrófono integrado**, como el Mac mini, necesita `--prefer` o que hayas usado otro micrófono físico antes.
 - **Si otro programa insiste en elegir los audífonos**, hace hasta 5 cambios en 10 segundos y luego espera 60, para no alternar sin fin.
@@ -123,10 +155,10 @@ Otra vía es un adaptador USB con LE Audio propio, como el [Creative BT-W6](http
 
 En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000XM6, el 23 de diciembre de 2026, en una sola sesión.
 
-**El cambio real de entrada:**
+**El cambio real de entrada,** con la línea de comandos. La app usa el mismo código de protección:
 
 - Al dar la entrada a los audífonos por programa, la recuperó las 9 veces, en 4 a 208 ms.
-- Al desconectar y volver a conectar los audífonos, la recuperó las 3 veces, en 115, 154 y 226 ms. La última fue una reconexión normal, con la copia instalada.
+- Al desconectar y volver a conectar los audífonos, la recuperó las 4 veces, en 115, 154, 226 y 326 ms. Las dos últimas fueron reconexiones normales, con la copia instalada.
 - `pause`, `resume` y `restore` hicieron lo que dicen, y la salida no cambió.
 - `make install` la dejó activa, también al actualizar sobre una versión anterior, y se reinició sola cuando se cerró el proceso. `make uninstall` no dejó archivos ni procesos.
 
@@ -140,26 +172,36 @@ En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000X
 
 Con la herramienta, los audífonos no entraron en modo llamada durante esas grabaciones, según el registro de Bluetooth de macOS. Ese mismo registro sí lo marcó en las pruebas sin ella.
 
+**La app,** sin cambiar la entrada real:
+
+- Con un sistema de audio simulado, pulsé sus controles y cada uno hizo lo que dice. El panel se abrió solo la primera vez, y también con el ícono oculto.
+- Con los dispositivos reales y en modo de solo lectura, mostró el micrófono correcto. En 20 segundos en segundo plano no gastó CPU medible, y ocupó 12 MB.
+- El `.dmg` se monta, contiene la misma app que se compiló y su firma está íntegra. Simulé una descarga, y macOS la rechaza, como se explica [arriba](#si-macos-la-bloquea).
+
 **Con `make test`,** que no cambia el audio real:
 
-- Las reglas de decisión y el ciclo completo contra un sistema de audio simulado: toma de la entrada, recuperación, vuelta al último micrófono, pausa, reversión y freno.
+- Las reglas de decisión, los textos del panel y el ciclo completo contra un sistema de audio simulado: toma de la entrada, recuperación, vuelta al último micrófono, pausa, reversión y freno.
 - La lectura de los dispositivos reales y la recepción de avisos de cambio.
 
-Además, el binario no importa funciones de captura de audio ni de red, y macOS no registró solicitudes de permisos.
+Además, ninguno de los dos programas importa funciones de captura de audio ni de red, y macOS no registró solicitudes de permisos.
 
 **Falta comprobar:**
 
+- La app con audífonos reales: que recupere la entrada y que avise cuando otra app usa su micrófono.
+- «Abrir al iniciar sesión», en la app. No lo encendí.
+- Abrir el `.dmg` descargado en otro Mac, y la app en macOS 13, 14 y 15.
+- Usar el panel con VoiceOver.
 - Reuniones y llamadas reales: Granola junto a Meet o Zoom, y llamadas de WhatsApp.
 - Conectar los audífonos cuando una app ya está grabando.
 - El reposo, la tapa cerrada de verdad y varios días de uso.
-- Que arranque al iniciar sesión. Quedó instalada para eso, pero no se cerró la sesión para verlo.
+- Que `make install` la arranque al iniciar sesión. Quedó instalada para eso, pero no se cerró la sesión para verlo.
 - Volver a un micrófono USB real. Se probó con el audio simulado, porque no había uno conectado.
-- Que siga protegiendo después de un reinicio del servicio de audio. Sigue la indicación de Apple, y macOS la reabrió al cerrar el proceso, pero provocar ese reinicio pide la contraseña de administrador y corta todo el sonido.
+- Que siga protegiendo después de un reinicio del servicio de audio. Vuelve a registrarse, como indica Apple, pero provocar ese reinicio pide la contraseña de administrador y corta todo el sonido.
 - Otros Mac, otras versiones de macOS y otros audífonos.
 
 ### Prueba con tus audífonos
 
-1. Conecta los audífonos, pon música y comprueba con `status` que la entrada predeterminada son ellos. Si no, elígelos en Ajustes del Sistema > Sonido > Entrada y cierra Ajustes: Apple advierte que tener abierta esa pantalla también afecta la calidad.
+1. Conecta los audífonos, pon música y comprueba con `status` que la entrada predeterminada son ellos. Si no, elígelos en Configuración del Sistema > Sonido > Entrada y cierra esa ventana: Apple advierte que tener abierta esa pantalla también afecta la calidad.
 2. Graba una nota de voz. Deberías oír la caída de calidad, y `status` debería marcar `IN USE` junto a los audífonos. Detén la grabación.
 3. Ejecuta `./build/btmicguard run` en otra terminal. Debe registrar `switched input` de inmediato.
 4. Guarda los audífonos en su estuche hasta que se desconecten y vuelve a conectarlos. La entrada debe volver sola al micrófono del Mac.
@@ -167,19 +209,21 @@ Además, el binario no importa funciones de captura de audio ni de red, y macOS 
 
 ## Alternativas
 
-**Sin instalar nada:** elige el micrófono del Mac en Ajustes del Sistema > Sonido > Entrada cada vez que conectes los audífonos, o fíjalo en el selector de cada app que lo tenga. Apple no menciona ningún ajuste que impida que los audífonos vuelvan a tomar la entrada, y en la guía de Sony no encontré cómo desactivar su micrófono.
+**Sin instalar nada:** elige el micrófono del Mac en Configuración del Sistema > Sonido > Entrada cada vez que conectes los audífonos, o fíjalo en el selector de cada app que lo tenga. Apple no menciona ningún ajuste que impida que los audífonos vuelvan a tomar la entrada, y en la guía de Sony no encontré cómo desactivar su micrófono.
 
 **Otras herramientas.** No las instalé. Los datos vienen de su código o de su documentación:
 
-- [MicKeeper](https://github.com/fratayaydn/mickeeper) (MIT) y [MicLock](https://github.com/WantbeFree/MicLock) (Unlicense en su repositorio, MIT en su web) hacen lo mismo que esta, con interfaz gráfica. Piden Apple silicon y macOS 13 o posterior. Si prefieres no usar la terminal, empieza por una de ellas.
+- [MicKeeper](https://github.com/fratayaydn/mickeeper) (MIT) y [MicLock](https://github.com/WantbeFree/MicLock) (Unlicense en su repositorio, MIT en su web) hacen lo mismo que esta, también con interfaz gráfica, y piden Apple silicon y macOS 13 o posterior. MicKeeper está firmada y notarizada: si no quieres saltarte el bloqueo de macOS, empieza por ella.
 - [Blue Bloom](https://github.com/jonathanlu98/bluebloom) (MIT) va por otro camino: maneja los audífonos en lugar de macOS y ocupa su canal de manos libres. Según su documentación, así no pasan a modo llamada aunque una app los elija por su cuenta, y además puede transmitir en LDAC. A cambio, depende de interfaces privadas de macOS, instala un dispositivo de audio con contraseña de administrador y no deja usar el micrófono de los audífonos, salvo que actives esa opción. Menciona pruebas con los Sony WH-1000XM4 y XM5, no con los WF-1000XM6.
 - [MicGuard](https://github.com/milan0x/MicGuard) se parece a las primeras y tiene más opciones, pero su licencia es solo para uso personal.
 - [airpodssoundqualityfixer](https://github.com/milgra/airpodssoundqualityfixer) (Unlicense) y [Urusai](https://github.com/Mnpn/Urusai) (no indica licencia) aplican la misma idea. No tienen cambios desde 2024 y 2022.
 
-De MicKeeper vienen dos ideas de esta herramienta: volver al último micrófono en uso y empezar de nuevo cuando se reinicia el servicio de audio. El código es propio.
+De MicKeeper vienen dos ideas de esta herramienta: volver al último micrófono en uso y volver a escuchar cuando se reinicia el servicio de audio. El código es propio.
 
-Esta es una versión mínima de línea de comandos, de unas 450 líneas de Swift, pensada para leerse y modificarse con facilidad.
+Esta es una versión mínima, de unas 800 líneas de Swift, pensada para leerse y modificarse con facilidad.
 
 ## Desarrollo
 
-`Sources/Policy.swift` contiene las reglas, sin tocar CoreAudio. `Sources/Guard.swift` habla con CoreAudio y `Sources/main.swift` es la línea de comandos. `make test` nunca cambia tu audio: bloquea la única función que escribe en el sistema y simula lo demás.
+`Sources/Policy.swift` contiene las reglas, sin tocar CoreAudio. `Sources/Guard.swift` habla con CoreAudio y `Sources/main.swift` es la línea de comandos. La app está en `App/`: reutiliza los dos primeros y agrega el panel y el ícono. `make app` la compila para el tipo de Mac en que lo ejecutas, y `make dmg` crea el instalador. La versión está en `App/Info.plist`.
+
+`make test` nunca cambia tu audio: bloquea la única función que escribe en el sistema y simula lo demás.

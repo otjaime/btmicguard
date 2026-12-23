@@ -1,6 +1,6 @@
 import Foundation
 
-// ponytail: flags only, no config file or menu-bar UI. Add a config file if the options grow.
+// ponytail: flags only, no config file. Add one if the options grow.
 
 setvbuf(stdout, nil, _IOLBF, 0)  // launchd sends stdout to a file: keep log lines timely
 
@@ -33,7 +33,7 @@ do {
     case "once":
         exit(enforce(options, trigger: "once") ? 0 : 1)
     case "run":
-        guard startWatching(options) else { exit(1) }
+        startWatching(options)
         dispatchMain()
     case "pause":
         try setPaused(true)

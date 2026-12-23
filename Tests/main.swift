@@ -85,6 +85,26 @@ check("back-off recovers afterwards", burst.allow(start + 65))
 var slow = Backoff()
 check("occasional switches never trip it", (0..<50).allSatisfy { slow.allow(start + Double($0) * 3) })
 
+// MARK: - What the app says
+
+func says(_ title: String, _ text: PanelText, warning: Bool = true) -> Bool {
+    text.title == title && text.isWarning == warning
+}
+check("panel: protected, and it names the mic in use",
+      says("Protección activa", panelText(input: macMic), warning: false) && panelText(input: macMic).detail.contains(macMic.name))
+check("panel: paused by the user is not a warning",
+      says("Protección en pausa", panelText(input: headsetMic, paused: true, headsetApp: "WhatsApp"), warning: false))
+check("panel: an app on the headset's mic is named, even if the default input is fine",
+      says("WhatsApp usa el micrófono de tus audífonos", panelText(input: macMic, headsetApp: "WhatsApp")))
+check("panel: the headset has the only mic", says("No hay otro micrófono disponible", panelText(input: headsetMic)))
+check("panel: with the lid closed it explains why",
+      panelText(input: headsetMic, lidClosed: true).detail.contains("tapa cerrada"))
+check("panel: the input stays on the headset although there is another mic",
+      says("El micrófono sigue en tus audífonos", panelText(input: headsetMic, decision: .switchTo(macMic)))
+          && panelText(input: headsetMic, decision: .switchTo(macMic), gaveUp: true).detail.contains("en un minuto"))
+check("panel: never claims to protect while it cannot listen",
+      says("No puedo vigilar el audio", panelText(input: macMic, watching: false)))
+
 // MARK: - Arguments
 
 func rejects(_ args: [String]) -> Bool { (try? parseArgs(args)) == nil }
@@ -138,7 +158,11 @@ if realDevices.isEmpty {
 
     // A private, empty aggregate device exists only inside this process and carries no audio. It is
     // a harmless way to make CoreAudio deliver a genuine "devices changed" notification.
-    check("listeners register", startWatching(Options(command: "run", dryRun: true)))
+    var events = 0
+    listen(systemObject, kAudioHardwarePropertyDevices) { events += 1 }
+    startWatching(Options(command: "run", dryRun: true))
+    startWatching(Options(command: "run", dryRun: true))  // again, as after the audio service restarts
+    check("listeners register", isWatching)
     var aggregate = AudioObjectID(0)
     let created = AudioHardwareCreateAggregateDevice([
         kAudioAggregateDeviceNameKey: "btmicguard test",
@@ -146,8 +170,9 @@ if realDevices.isEmpty {
         kAudioAggregateDeviceIsPrivateKey: 1,
     ] as CFDictionary, &aggregate)
     if created == noErr {
-        check("a real device change reaches the guard",
-              waitUntil { lines.contains { $0.contains("devices changed") } })
+        check("a real device change reaches the guard, once even if it had to listen again", waitUntil {
+            events > 0 && lines.filter { $0.contains("devices changed") }.count == events
+        })
         check("the test device is removed", AudioHardwareDestroyAggregateDevice(aggregate) == noErr)
     } else {
         skip("device-change notification: could not create the test device (OSStatus \(created))")
@@ -218,6 +243,33 @@ connected = laptop
 
 reset(); headsetTakesOver(); writeResult = kAudioHardwareUnspecifiedError
 check("a failed switch is reported", !enforce(options, trigger: "test") && lines.last?.contains("FAILED") == true)
+
+// MARK: - The app's controls
+
+var micInUse = false
+hal.isRunning = { micInUse && $0 == headsetMic.id }
+hal.captures = { [Capture(pid: -1, bundleID: "com.example.recorder", devices: micInUse ? [headsetMic.id] : [])] }
+writeResult = noErr; connected = laptop; simulatedInput = macMic.id; try setPaused(false); reset()
+let model = Model(options: options)
+model.refresh()
+check("the app lists the inputs, not the outputs", model.inputs == laptop.filter(\.hasInput) && model.inputID == macMic.id)
+model.use(headsetMic.id)
+_ = enforce(options, trigger: "default input changed")
+check("picking the headset pauses the guard, so the choice stays", simulatedInput == headsetMic.id && model.paused)
+model.use(macMic.id)
+check("picking another mic protects again", simulatedInput == macMic.id && !model.paused && !isPaused)
+model.protect(false); headsetTakesOver(); _ = enforce(options, trigger: "test")
+check("switched off, it leaves the input alone", simulatedInput == headsetMic.id && model.paused)
+model.protect(true)
+check("switched on, it acts right away", simulatedInput == macMic.id && !model.paused && model.problem == nil)
+micInUse = true; model.refresh()
+check("an app using the headset's mic is reported", model.text.isWarning && model.text.title.contains("com.example.recorder"))
+micInUse = false; model.refresh()
+check("...until it stops", !model.text.isWarning)
+connected = laptop + [usbMic]; model.refresh(); model.use(usbMic.id); headsetTakesOver(); _ = enforce(options, trigger: "test")
+check("a mic picked in the app is the one it goes back to", simulatedInput == usbMic.id)
+connected = laptop; headsetTakesOver(); writeResult = kAudioHardwareUnspecifiedError; model.protect(true)
+check("a failed switch is shown, not hidden", model.problem != nil && model.text.isWarning)
 
 // MARK: - Nothing real changed
 
