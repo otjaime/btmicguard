@@ -8,7 +8,7 @@ Evita que macOS use el micrófono de tus audífonos Bluetooth como entrada prede
 
 En Bluetooth clásico, los audífonos tienen dos modos: uno para escuchar en alta calidad, sin micrófono, y otro para hablar y escuchar a la vez, en mono y con menos calidad. Cuando una app abre el micrófono de los audífonos, se activa el segundo modo hasta que la app lo suelta ([Apple](https://support.apple.com/en-us/102217), [Microsoft](https://techcommunity.microsoft.com/blog/windowsosplatform/cutting-the-wire-without-cutting-the-audio-quality/4447942)).
 
-Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
+Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Con unos WF-1000XM6, el registro de macOS 26.6.2 solo ofrece en modo llamada los códecs CVSD y mSBC, sin estéreo. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
 
 Elegir el micrófono del Mac una vez en Ajustes no basta. En el equipo probado, macOS pasó la entrada a los audífonos en las tres conexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
 
@@ -59,12 +59,26 @@ make install     # inicia la herramienta ahora y en cada inicio de sesión
 make uninstall   # la detiene y borra el agente, el binario copiado, el registro y los dos archivos
 ```
 
-El registro queda en `~/Library/Logs/btmicguard.log`. Para usar `--prefer`, edita `launchd.plist` antes de instalar.
+macOS puede avisarte de que se agregó un elemento en segundo plano. El registro queda en `~/Library/Logs/btmicguard.log`. Para usar `--prefer`, edita `launchd.plist` antes de instalar. Para actualizar, ejecuta `make install` otra vez.
+
+La copia instalada no depende del repositorio. Para pausarla, reanudarla o revertir sin él:
+
+```sh
+~/Library/Application\ Support/btmicguard/btmicguard pause    # o resume, restore, status
+```
+
+Y para quitarla sin él, lo mismo que hace `make uninstall`:
+
+```sh
+launchctl bootout gui/$(id -u)/local.btmicguard
+rm -rf ~/Library/Application\ Support/btmicguard ~/Library/LaunchAgents/local.btmicguard.plist ~/Library/Logs/btmicguard.log
+```
 
 ## Límites conocidos
 
 - **Solo cubre apps que siguen la entrada predeterminada.** Si una app tiene los audífonos elegidos en su propio selector, abrirá su micrófono igual. `status` muestra qué app está usando cuál.
 - **Una app que ya tenía abierto el micrófono puede seguir con el anterior.** Reinicia la grabación o la llamada. En Chrome hay [reportes](https://zenn.dev/portalkeyinc/articles/4892e6d57ace70) de que a veces ni eso basta; ahí conviene elegir el micrófono del Mac en la propia app.
+- **Puede oírse un corte de 1 a 2 segundos.** Si los audífonos toman la entrada mientras suena música, una app abierta puede pedir el modo llamada antes de que la herramienta la recupere. En las pruebas lo hizo WhatsApp sin estar grabando. No ocurrió en las dos reconexiones reales.
 - **También deshace tu elección** si escoges el micrófono Bluetooth a propósito. Usa `pause` antes.
 - **Con la tapa cerrada no usa el micrófono integrado**, porque el hardware lo desconecta ([Apple](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Solo actúa si hay un micrófono de `--prefer` conectado. Al abrir la tapa, espera al siguiente cambio de audio para volver a evaluar.
 - **Un Mac sin micrófono integrado**, como el Mac mini, necesita `--prefer`.
@@ -86,9 +100,10 @@ En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000X
 
 **El cambio real de entrada:**
 
-- Al dar la entrada a los audífonos por programa, la recuperó las 3 veces, en 4 a 24 ms.
+- Al dar la entrada a los audífonos por programa, la recuperó las 9 veces, en 4 a 208 ms.
 - Al desconectar y volver a conectar los audífonos, la recuperó las 2 veces, en 115 y 154 ms.
 - `pause`, `resume` y `restore` hicieron lo que dicen, y la salida no cambió.
+- `make install` la dejó activa, también al actualizar sobre una versión anterior, y se reinició sola cuando se cerró el proceso. `make uninstall` no dejó archivos ni procesos.
 
 **La calidad al grabar con música sonando.** Cada app se probó unos segundos sin la herramienta y con ella:
 
@@ -98,7 +113,7 @@ En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000X
 | Skydive | Modo llamada; la música se alejó | Música igual |
 | Granola (sin reunión) | Modo llamada unos 2 segundos; no se oyó mal | Música igual |
 
-Con la herramienta, los audífonos no entraron en modo llamada según el registro de Bluetooth de macOS, el mismo que sí lo marcó en las pruebas sin ella.
+Con la herramienta, los audífonos no entraron en modo llamada durante esas grabaciones, según el registro de Bluetooth de macOS. Ese mismo registro sí lo marcó en las pruebas sin ella.
 
 **Con `make test`,** que no cambia el audio real:
 
@@ -112,7 +127,7 @@ Además, el binario no importa funciones de captura de audio ni de red, y macOS 
 - Reuniones y llamadas reales: Granola junto a Meet o Zoom, y llamadas de WhatsApp.
 - Conectar los audífonos cuando una app ya está grabando.
 - El reposo, la tapa cerrada de verdad y varios días de uso.
-- `make install` y `make uninstall`. Solo se generó y validó el archivo de configuración.
+- Que arranque al iniciar sesión. Quedó instalada para eso, pero no se cerró la sesión para verlo.
 - Otros Mac, otras versiones de macOS y otros audífonos.
 
 ### Prueba con tus audífonos

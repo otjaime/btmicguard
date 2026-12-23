@@ -30,7 +30,7 @@ build/$(LABEL).plist: launchd.plist
 install: build/btmicguard build/$(LABEL).plist
 	mkdir -p "$(APPDIR)" "$(HOME)/Library/LaunchAgents"
 	launchctl bootout "gui/$$(id -u)/$(LABEL)" 2>/dev/null && sleep 1 || true
-	cp build/btmicguard "$(APPDIR)/btmicguard"
+	install -m 755 build/btmicguard "$(APPDIR)/btmicguard" # replaces the file: macOS kills a signed binary overwritten in place
 	cp build/$(LABEL).plist "$(AGENT)"
 	launchctl bootstrap "gui/$$(id -u)" "$(AGENT)"
 
