@@ -2,13 +2,15 @@
 
 Evita que macOS use el micrófono de tus audífonos Bluetooth como entrada predeterminada, para que no bajen a calidad de llamada cuando una app graba. Devuelve la entrada al micrófono del Mac y no toca la salida.
 
-**Estado: experimental.** La lógica y la lectura de dispositivos están probadas. El cambio real de entrada con audífonos conectados todavía no: ver [Qué está comprobado](#qué-está-comprobado).
+**Estado: experimental.** Funcionó en el único equipo probado, un MacBook Pro con macOS 26.6.2 y unos WF-1000XM6. Faltan reuniones reales, el reposo y otros equipos: ver [Qué está comprobado](#qué-está-comprobado).
 
 ## Por qué ocurre
 
 En Bluetooth clásico, los audífonos tienen dos modos: uno para escuchar en alta calidad, sin micrófono, y otro para hablar y escuchar a la vez, en mono y con menos calidad. Cuando una app abre el micrófono de los audífonos, se activa el segundo modo hasta que la app lo suelta ([Apple](https://support.apple.com/en-us/102217), [Microsoft](https://techcommunity.microsoft.com/blog/windowsosplatform/cutting-the-wire-without-cutting-the-audio-quality/4447942)).
 
 Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
+
+Elegir el micrófono del Mac una vez en Ajustes no basta. En el equipo probado, macOS pasó la entrada a los audífonos en las tres conexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
 
 **El costo:** te escucharán por el micrófono del Mac. Si estás lejos del Mac o en un lugar ruidoso, puede convenirte más el de los audífonos: usa `pause`.
 
@@ -73,44 +75,57 @@ El registro queda en `~/Library/Logs/btmicguard.log`. Para usar `--prefer`, edit
 
 | App | Qué micrófono usa | Qué hacer |
 |---|---|---|
-| Granola | En "Auto", el de la app de reunión si está abierto; si no, el del sistema ([ayuda oficial](https://docs.granola.ai/help-center/troubleshooting/transcription-issues)). | Si la app de reunión tiene los audífonos elegidos, cámbialo ahí. Granola también permite fijar el micrófono del Mac, y es lo que recomienda para este problema. |
-| WhatsApp | El del sistema, según una [guía de terceros de 2021](https://osxdaily.com/2021/08/08/change-whatsapp-default-webcam-mic-mac-pc). No encontré documentación oficial. | Debería bastar con esta herramienta. Falta probarlo. |
-| Skydive (OpenAI) | No encontré documentación. | Falta probarlo. Compruébalo con `status` mientras escucha. |
+| Granola | En "Auto", el de la app de reunión si está abierto; si no, el del sistema ([ayuda oficial](https://docs.granola.ai/help-center/troubleshooting/transcription-issues)). | Al grabar sin reunión, basta con esta herramienta. En una reunión, revisa que la app de la llamada no tenga los audífonos elegidos. También puedes fijar el micrófono del Mac en Granola, que es lo que recomienda su ayuda. |
+| WhatsApp | El del sistema en las notas de voz (comprobado). | Basta con esta herramienta para las notas de voz. Falta probar las llamadas. |
+| Skydive (OpenAI) | El del sistema (comprobado). | Basta con esta herramienta. En `status` aparece como `com.apple.replayd`, el servicio de macOS con el que captura. |
 | Zoom, Meet, Teams | El que elijas en su selector. | Elige el del sistema o el del Mac. |
 
 ## Qué está comprobado
 
-En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2 y Swift 6.3.3, el 23 de diciembre de 2026.
+En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000XM6, el 23 de diciembre de 2026, en una sola sesión.
 
-**Comprobado**, con `make test` y ejecuciones en modo simulación:
+**El cambio real de entrada:**
 
-- Las reglas de decisión, con una lista de dispositivos basada en la que ese Mac mostró con unos WF-1000XM6 conectados.
-- El ciclo completo (los audífonos toman la entrada, la herramienta la recupera, pausa, reversión, freno) contra un sistema de audio simulado.
-- La lectura de los dispositivos reales y la recepción de un aviso real de cambio de dispositivos.
-- Que CoreAudio permite a este programa cambiar la entrada predeterminada. Se consultó el permiso, no se ejecutó el cambio.
-- Que el binario no importa funciones de captura de audio ni de red, y que macOS no registró solicitudes de permisos.
-- Que la entrada y la salida reales quedaron iguales antes y después.
+- Al dar la entrada a los audífonos por programa, la recuperó las 3 veces, en 4 a 24 ms.
+- Al desconectar y volver a conectar los audífonos, la recuperó las 2 veces, en 115 y 154 ms.
+- `pause`, `resume` y `restore` hicieron lo que dicen, y la salida no cambió.
+
+**La calidad al grabar con música sonando.** Cada app se probó unos segundos sin la herramienta y con ella:
+
+| App | Sin la herramienta | Con la herramienta |
+|---|---|---|
+| WhatsApp (nota de voz) | Modo llamada; la música se alejó | Música igual |
+| Skydive | Modo llamada; la música se alejó | Música igual |
+| Granola (sin reunión) | Modo llamada unos 2 segundos; no se oyó mal | Música igual |
+
+Con la herramienta, los audífonos no entraron en modo llamada según el registro de Bluetooth de macOS, el mismo que sí lo marcó en las pruebas sin ella.
+
+**Con `make test`,** que no cambia el audio real:
+
+- Las reglas de decisión y el ciclo completo contra un sistema de audio simulado: toma de la entrada, recuperación, pausa, reversión y freno.
+- La lectura de los dispositivos reales y la recepción de avisos de cambio.
+
+Además, el binario no importa funciones de captura de audio ni de red, y macOS no registró solicitudes de permisos.
 
 **Falta comprobar:**
 
-- El cambio real de la entrada, porque las pruebas lo bloquean a propósito.
-- Que recupere la entrada cuando macOS se la da a los audífonos al conectarlos, y cuánto tarda.
-- La calidad que se oye al grabar con Granola, WhatsApp y Skydive.
-- El comportamiento tras el reposo, con la tapa cerrada de verdad y después de varios días de uso.
+- Reuniones y llamadas reales: Granola junto a Meet o Zoom, y llamadas de WhatsApp.
+- Conectar los audífonos cuando una app ya está grabando.
+- El reposo, la tapa cerrada de verdad y varios días de uso.
 - `make install` y `make uninstall`. Solo se generó y validó el archivo de configuración.
 - Otros Mac, otras versiones de macOS y otros audífonos.
 
 ### Prueba con tus audífonos
 
-1. Conecta los audífonos, pon música y elige su micrófono en Ajustes del Sistema > Sonido > Entrada. Cierra Ajustes: Apple advierte que tener abierta esa pantalla también afecta la calidad.
+1. Conecta los audífonos, pon música y comprueba con `status` que la entrada predeterminada son ellos. Si no, elígelos en Ajustes del Sistema > Sonido > Entrada y cierra Ajustes: Apple advierte que tener abierta esa pantalla también afecta la calidad.
 2. Graba una nota de voz. Deberías oír la caída de calidad, y `status` debería marcar `IN USE` junto a los audífonos. Detén la grabación.
 3. Ejecuta `./build/btmicguard run` en otra terminal. Debe registrar `switched input` de inmediato.
-4. Elige otra vez los audífonos en Ajustes. La entrada debe volver sola al micrófono del Mac.
+4. Guarda los audífonos en su estuche hasta que se desconecten y vuelve a conectarlos. La entrada debe volver sola al micrófono del Mac.
 5. Graba de nuevo. La música debe mantener su calidad, y `status` debe mostrar la app usando el micrófono del Mac.
 
 ## Alternativas
 
-**Sin instalar nada:** elige el micrófono del Mac en Ajustes del Sistema > Sonido > Entrada, o en el selector de cada app. Apple no menciona ningún ajuste que impida que los audífonos vuelvan a tomar la entrada, y en la guía de Sony no encontré cómo desactivar su micrófono.
+**Sin instalar nada:** elige el micrófono del Mac en Ajustes del Sistema > Sonido > Entrada cada vez que conectes los audífonos, o fíjalo en el selector de cada app que lo tenga. Apple no menciona ningún ajuste que impida que los audífonos vuelvan a tomar la entrada, y en la guía de Sony no encontré cómo desactivar su micrófono.
 
 **Otras herramientas** con la misma idea. No las instalé ni las comparé en uso; los datos vienen de sus páginas:
 
