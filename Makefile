@@ -1,0 +1,43 @@
+# Only needs the Xcode Command Line Tools (swiftc). No third-party dependencies.
+LIB    := Sources/Policy.swift Sources/Guard.swift
+LABEL  := local.btmicguard
+APPDIR := $(HOME)/Library/Application Support/btmicguard
+AGENT  := $(HOME)/Library/LaunchAgents/$(LABEL).plist
+LOG    := $(HOME)/Library/Logs/btmicguard.log
+
+.PHONY: all test install uninstall clean
+all: build/btmicguard
+
+build/btmicguard: $(LIB) Sources/main.swift
+	@mkdir -p build
+	swiftc -O $^ -o $@
+
+build/tests: $(LIB) Tests/main.swift
+	@mkdir -p build
+	swiftc -warnings-as-errors $^ -o $@
+
+# Never changes the audio setup: BTMICGUARD_DRY_RUN disables the only function that writes to it.
+test: build/btmicguard build/tests
+	BTMICGUARD_DRY_RUN=1 BTMICGUARD_STATE_DIR="$$(mktemp -d)" ./build/tests
+
+build/$(LABEL).plist: launchd.plist
+	@mkdir -p build
+	sed -e 's|@BIN@|$(APPDIR)/btmicguard|' -e 's|@LOG@|$(LOG)|' $< > $@
+	plutil -lint $@
+
+# Opt-in: starts the guard now and at every login. `make uninstall` removes everything it adds.
+# The binary is copied out of the repo so that moving or deleting the repo does not break it.
+install: build/btmicguard build/$(LABEL).plist
+	mkdir -p "$(APPDIR)" "$(HOME)/Library/LaunchAgents"
+	launchctl bootout "gui/$$(id -u)/$(LABEL)" 2>/dev/null && sleep 1 || true
+	cp build/btmicguard "$(APPDIR)/btmicguard"
+	cp build/$(LABEL).plist "$(AGENT)"
+	launchctl bootstrap "gui/$$(id -u)" "$(AGENT)"
+
+uninstall:
+	launchctl bootout "gui/$$(id -u)/$(LABEL)" 2>/dev/null || true
+	rm -f "$(AGENT)" "$(LOG)"
+	rm -rf "$(APPDIR)"
+
+clean:
+	rm -rf build

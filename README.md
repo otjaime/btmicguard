@@ -1,0 +1,127 @@
+# btmicguard
+
+Evita que macOS use el micrófono de tus audífonos Bluetooth como entrada predeterminada, para que no bajen a calidad de llamada cuando una app graba. Devuelve la entrada al micrófono del Mac y no toca la salida.
+
+**Estado: experimental.** La lógica y la lectura de dispositivos están probadas. El cambio real de entrada con audífonos conectados todavía no: ver [Qué está comprobado](#qué-está-comprobado).
+
+## Por qué ocurre
+
+En Bluetooth clásico, los audífonos tienen dos modos: uno para escuchar en alta calidad, sin micrófono, y otro para hablar y escuchar a la vez, en mono y con menos calidad. Cuando una app abre el micrófono de los audífonos, se activa el segundo modo hasta que la app lo suelta ([Apple](https://support.apple.com/en-us/102217), [Microsoft](https://techcommunity.microsoft.com/blog/windowsosplatform/cutting-the-wire-without-cutting-the-audio-quality/4447942)).
+
+Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
+
+**El costo:** te escucharán por el micrófono del Mac. Si estás lejos del Mac o en un lugar ruidoso, puede convenirte más el de los audífonos: usa `pause`.
+
+## Uso
+
+Necesitas las Command Line Tools de Xcode. No hay otras dependencias.
+
+```sh
+make                        # compila build/btmicguard
+./build/btmicguard status   # solo lectura: no cambia nada
+./build/btmicguard run      # vigila hasta que pulses Ctrl-C
+```
+
+| Comando | Qué hace |
+|---|---|
+| `status` | Muestra los dispositivos, qué app usa qué micrófono y qué haría la herramienta. |
+| `once` | Aplica la regla una vez y termina. |
+| `run` | Aplica la regla ahora y cada vez que cambian los dispositivos de audio. |
+| `pause` / `resume` | Deja de actuar / vuelve a actuar. También afecta a un `run` en marcha. |
+| `restore` | Pausa y devuelve la entrada al micrófono Bluetooth que se había reemplazado. |
+
+Opciones:
+
+- `--dry-run`: solo informa, nunca cambia la entrada. Con `BTMICGUARD_DRY_RUN=1` en el entorno se aplica a todos los comandos.
+- `--prefer "Nombre"`: usa ese micrófono en vez del integrado, buscándolo por parte del nombre. Repite la opción para dar un orden de preferencia, y pásala también a `once` y `resume` si la usas con `run`.
+
+## Qué cambia y cómo revertirlo
+
+Lo único que modifica en el sistema es la entrada de audio predeterminada, la misma que eliges en Ajustes del Sistema > Sonido > Entrada. No abre ningún micrófono, no graba, no usa la red y no pide permisos.
+
+| Para… | Haz esto |
+|---|---|
+| Detenerla | Ctrl-C. La entrada se queda en el micrófono del Mac. |
+| Usar el micrófono de los audífonos por un rato | `pause` y elígelo en Ajustes, o directamente `restore`. Después, `resume`. |
+| Quitar el arranque automático y todos sus archivos | `make uninstall` |
+| Volver atrás a mano | Elige la entrada que quieras en Ajustes del Sistema > Sonido. |
+
+Guarda dos archivos en `~/Library/Application Support/btmicguard/`: `paused`, si está en pausa, y `previous-input`, con el identificador del micrófono reemplazado. Ese identificador puede incluir la dirección Bluetooth de los audífonos y no sale del Mac.
+
+## Arranque automático (opcional)
+
+Nada se inicia solo a menos que lo pidas:
+
+```sh
+make install     # inicia la herramienta ahora y en cada inicio de sesión
+make uninstall   # la detiene y borra el agente, el binario copiado, el registro y los dos archivos
+```
+
+El registro queda en `~/Library/Logs/btmicguard.log`. Para usar `--prefer`, edita `launchd.plist` antes de instalar.
+
+## Límites conocidos
+
+- **Solo cubre apps que siguen la entrada predeterminada.** Si una app tiene los audífonos elegidos en su propio selector, abrirá su micrófono igual. `status` muestra qué app está usando cuál.
+- **Una app que ya tenía abierto el micrófono puede seguir con el anterior.** Reinicia la grabación o la llamada. En Chrome hay [reportes](https://zenn.dev/portalkeyinc/articles/4892e6d57ace70) de que a veces ni eso basta; ahí conviene elegir el micrófono del Mac en la propia app.
+- **También deshace tu elección** si escoges el micrófono Bluetooth a propósito. Usa `pause` antes.
+- **Con la tapa cerrada no usa el micrófono integrado**, porque el hardware lo desconecta ([Apple](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Solo actúa si hay un micrófono de `--prefer` conectado. Al abrir la tapa, espera al siguiente cambio de audio para volver a evaluar.
+- **Un Mac sin micrófono integrado**, como el Mac mini, necesita `--prefer`.
+- **Si otro programa insiste en elegir los audífonos**, hace hasta 5 cambios en 10 segundos y luego espera 60, para no alternar sin fin.
+- **LE Audio** permite mejor calidad en ambos sentidos, pero no encontré confirmación oficial de que macOS lo use con audífonos de otras marcas. En la guía del WF-1000XM6, Sony explica cómo activarlo [con Android](https://helpguide.sony.net/mdr/2985/v1/en/contents/F025_Connecting_with_an_Android_smartphone_using_LE_Audio.html), y esa página no menciona macOS.
+
+### Por app
+
+| App | Qué micrófono usa | Qué hacer |
+|---|---|---|
+| Granola | En "Auto", el de la app de reunión si está abierto; si no, el del sistema ([ayuda oficial](https://docs.granola.ai/help-center/troubleshooting/transcription-issues)). | Si la app de reunión tiene los audífonos elegidos, cámbialo ahí. Granola también permite fijar el micrófono del Mac, y es lo que recomienda para este problema. |
+| WhatsApp | El del sistema, según una [guía de terceros de 2021](https://osxdaily.com/2021/08/08/change-whatsapp-default-webcam-mic-mac-pc). No encontré documentación oficial. | Debería bastar con esta herramienta. Falta probarlo. |
+| Skydive (OpenAI) | No encontré documentación. | Falta probarlo. Compruébalo con `status` mientras escucha. |
+| Zoom, Meet, Teams | El que elijas en su selector. | Elige el del sistema o el del Mac. |
+
+## Qué está comprobado
+
+En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2 y Swift 6.3.3, el 23 de diciembre de 2026.
+
+**Comprobado**, con `make test` y ejecuciones en modo simulación:
+
+- Las reglas de decisión, con una lista de dispositivos basada en la que ese Mac mostró con unos WF-1000XM6 conectados.
+- El ciclo completo (los audífonos toman la entrada, la herramienta la recupera, pausa, reversión, freno) contra un sistema de audio simulado.
+- La lectura de los dispositivos reales y la recepción de un aviso real de cambio de dispositivos.
+- Que CoreAudio permite a este programa cambiar la entrada predeterminada. Se consultó el permiso, no se ejecutó el cambio.
+- Que el binario no importa funciones de captura de audio ni de red, y que macOS no registró solicitudes de permisos.
+- Que la entrada y la salida reales quedaron iguales antes y después.
+
+**Falta comprobar:**
+
+- El cambio real de la entrada, porque las pruebas lo bloquean a propósito.
+- Que recupere la entrada cuando macOS se la da a los audífonos al conectarlos, y cuánto tarda.
+- La calidad que se oye al grabar con Granola, WhatsApp y Skydive.
+- El comportamiento tras el reposo, con la tapa cerrada de verdad y después de varios días de uso.
+- `make install` y `make uninstall`. Solo se generó y validó el archivo de configuración.
+- Otros Mac, otras versiones de macOS y otros audífonos.
+
+### Prueba con tus audífonos
+
+1. Conecta los audífonos, pon música y elige su micrófono en Ajustes del Sistema > Sonido > Entrada. Cierra Ajustes: Apple advierte que tener abierta esa pantalla también afecta la calidad.
+2. Graba una nota de voz. Deberías oír la caída de calidad, y `status` debería marcar `IN USE` junto a los audífonos. Detén la grabación.
+3. Ejecuta `./build/btmicguard run` en otra terminal. Debe registrar `switched input` de inmediato.
+4. Elige otra vez los audífonos en Ajustes. La entrada debe volver sola al micrófono del Mac.
+5. Graba de nuevo. La música debe mantener su calidad, y `status` debe mostrar la app usando el micrófono del Mac.
+
+## Alternativas
+
+**Sin instalar nada:** elige el micrófono del Mac en Ajustes del Sistema > Sonido > Entrada, o en el selector de cada app. Apple no menciona ningún ajuste que impida que los audífonos vuelvan a tomar la entrada, y en la guía de Sony no encontré cómo desactivar su micrófono.
+
+**Otras herramientas** con la misma idea. No las instalé ni las comparé en uso; los datos vienen de sus páginas:
+
+- [MicKeeper](https://github.com/fratayaydn/mickeeper): ventana de ajustes, macOS 13 o posterior, Apple silicon, licencia MIT.
+- [MicLock](https://wantbefree.github.io/MicLock/): barra de menús, macOS 13 o posterior, Apple silicon, licencia MIT.
+- [airpodssoundqualityfixer](https://github.com/milgra/airpodssoundqualityfixer): barra de menús, Unlicense.
+- [MicGuard](https://github.com/milan0x/MicGuard): barra de menús, macOS 13 o posterior, solo para uso personal.
+- [Urusai](https://github.com/Mnpn/Urusai): su página no indica licencia.
+
+Si prefieres una interfaz gráfica, empieza por una de ellas. Esta es una versión mínima de línea de comandos, de unas 400 líneas de Swift, pensada para leerse y modificarse con facilidad.
+
+## Desarrollo
+
+`Sources/Policy.swift` contiene las reglas, sin tocar CoreAudio. `Sources/Guard.swift` habla con CoreAudio y `Sources/main.swift` es la línea de comandos. `make test` nunca cambia tu audio: bloquea la única función que escribe en el sistema y simula lo demás.
