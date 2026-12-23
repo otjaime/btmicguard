@@ -6,7 +6,7 @@ Se puede usar como [app en la barra de menús](#la-app) o desde la [línea de co
 
 <img src="docs/panel.png" width="384" alt="Panel de la app: dice «Protección activa» y tiene los controles «Proteger el sonido», «Micrófono», «Abrir al iniciar sesión» y «Salir».">
 
-**Estado: experimental.** Funcionó en el único equipo probado, un MacBook Pro con macOS 26.6.2 y unos WF-1000XM6. Faltan reuniones reales, el reposo, otros equipos y usar la app con audífonos reales: ver [Qué está comprobado](#qué-está-comprobado).
+**Estado: experimental.** Funcionó en el único equipo probado, un MacBook Pro con macOS 26.6.2 y unos WF-1000XM6. Faltan reuniones reales, el reposo y otros equipos: ver [Qué está comprobado](#qué-está-comprobado).
 
 ## Por qué ocurre
 
@@ -114,7 +114,7 @@ rm -rf ~/Library/Application\ Support/btmicguard ~/Library/LaunchAgents/local.bt
 
 - **Solo cubre apps que siguen la entrada predeterminada.** Si una app tiene los audífonos elegidos en su propio selector, abrirá su micrófono igual. El panel de la app y `status` muestran cuál es.
 - **Una app que ya tenía abierto el micrófono puede seguir con el anterior.** Reinicia la grabación o la llamada. En Chrome hay [reportes](https://zenn.dev/portalkeyinc/articles/4892e6d57ace70) de que a veces ni eso basta; ahí conviene elegir el micrófono del Mac en la propia app.
-- **Puede oírse un corte de 1 a 2 segundos.** Si los audífonos toman la entrada mientras suena música, una app abierta puede pedir el modo llamada antes de que la herramienta la recupere. En las pruebas lo hizo WhatsApp sin estar grabando. No ocurrió en las tres reconexiones reales que revisé.
+- **Puede oírse un corte de 1 a 2 segundos.** Si los audífonos toman la entrada mientras suena música, una app abierta puede pedir el modo llamada antes de que la herramienta la recupere. En las pruebas lo hizo WhatsApp sin estar grabando. No ocurrió en las cuatro reconexiones reales que revisé.
 - **También deshace tu elección** si escoges el micrófono Bluetooth en Configuración del Sistema. Elígelo en el panel de la app, o usa `pause` antes.
 - **Con la tapa cerrada no usa el micrófono integrado**, porque el hardware lo desconecta ([Apple](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Solo actúa si hay otro al que volver: uno de `--prefer` o el último micrófono físico que usaste. Al abrir la tapa, espera al siguiente cambio de audio para volver a evaluar.
 - **Un Mac sin micrófono integrado**, como el Mac mini, necesita `--prefer` o que hayas usado otro micrófono físico antes.
@@ -172,10 +172,12 @@ En un MacBook Pro (MacBookPro18,1) con macOS 26.6.2, Swift 6.3.3 y unos WF-1000X
 
 Con la herramienta, los audífonos no entraron en modo llamada durante esas grabaciones, según el registro de Bluetooth de macOS. Ese mismo registro sí lo marcó en las pruebas sin ella.
 
-**La app,** sin cambiar la entrada real:
+**La app:**
 
-- Con un sistema de audio simulado, pulsé sus controles y cada uno hizo lo que dice. El panel se abrió solo la primera vez, y también con el ícono oculto.
-- Con los dispositivos reales y en modo de solo lectura, mostró el micrófono correcto. En 20 segundos en segundo plano no gastó CPU medible, y ocupó 12 MB.
+- Instalada en Aplicaciones y con música sonando, se desconectaron y volvieron a conectar los audífonos. Recuperó la entrada en 135 ms, no hubo modo llamada y la música sonó igual.
+- «Abrir al iniciar sesión» se encendió, se apagó y se volvió a encender, y macOS registró cada cambio.
+- Con un sistema de audio simulado, pulsé los demás controles y cada uno hizo lo que dice. El panel se abrió solo la primera vez, y también con el ícono oculto.
+- En 20 segundos en segundo plano no gastó CPU medible. Ocupa entre 12 y 26 MB, según si ya mostró su panel.
 - El `.dmg` se monta, contiene la misma app que se compiló y su firma está íntegra. Simulé una descarga, y macOS la rechaza, como se explica [arriba](#si-macos-la-bloquea).
 
 **Con `make test`,** que no cambia el audio real:
@@ -187,14 +189,14 @@ Además, ninguno de los dos programas importa funciones de captura de audio ni d
 
 **Falta comprobar:**
 
-- La app con audífonos reales: que recupere la entrada y que avise cuando otra app usa su micrófono.
-- «Abrir al iniciar sesión», en la app. No lo encendí.
+- Que la app avise cuando otra usa el micrófono de los audífonos. Solo se probó con el audio simulado.
+- Que la app se abra de verdad al iniciar sesión. Quedó registrada para eso, pero no se cerró la sesión para verlo.
 - Abrir el `.dmg` descargado en otro Mac, y la app en macOS 13, 14 y 15.
 - Usar el panel con VoiceOver.
 - Reuniones y llamadas reales: Granola junto a Meet o Zoom, y llamadas de WhatsApp.
 - Conectar los audífonos cuando una app ya está grabando.
 - El reposo, la tapa cerrada de verdad y varios días de uso.
-- Que `make install` la arranque al iniciar sesión. Quedó instalada para eso, pero no se cerró la sesión para verlo.
+- Lo mismo con `make install`.
 - Volver a un micrófono USB real. Se probó con el audio simulado, porque no había uno conectado.
 - Que siga protegiendo después de un reinicio del servicio de audio. Vuelve a registrarse, como indica Apple, pero provocar ese reinicio pide la contraseña de administrador y corta todo el sonido.
 - Otros Mac, otras versiones de macOS y otros audífonos.
