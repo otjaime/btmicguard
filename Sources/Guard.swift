@@ -13,6 +13,7 @@ let stateDir = URL(fileURLWithPath: environment["BTMICGUARD_STATE_DIR"]
     ?? NSHomeDirectory() + "/Library/Application Support/btmicguard")
 let pauseFlag = stateDir.appendingPathComponent("paused")
 let previousInputFile = stateDir.appendingPathComponent("previous-input")
+let lastMicFile = stateDir.appendingPathComponent("last-mic")
 
 var logSink: (String) -> Void = { print($0) }  // the listener test swaps this to capture lines
 func log(_ message: String) { logSink("\(ISO8601DateFormatter().string(from: Date())) \(message)") }
@@ -103,7 +104,7 @@ struct HAL {
 }
 var hal = HAL()
 
-// MARK: - Guard state (two small files; nothing else is persisted)
+// MARK: - Guard state (three small files; nothing else is persisted)
 
 var isPaused: Bool { FileManager.default.fileExists(atPath: pauseFlag.path) }
 
@@ -116,6 +117,15 @@ func setPaused(_ paused: Bool) throws {
     }
 }
 
+func save(_ uid: String, to file: URL) {
+    try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+    try? uid.write(to: file, atomically: true, encoding: .utf8)
+}
+
+func savedUID(_ file: URL) -> String? {
+    (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 // MARK: - Commands
 
 var backoff = Backoff()
@@ -125,13 +135,16 @@ var backoff = Backoff()
 func enforce(_ options: Options, trigger: String) -> Bool {
     let devices = hal.devices()
     let currentID = hal.defaultInput()
+    let current = devices.first { $0.id == currentID }
+    if let current, current.isPhysicalMic, !options.dryRun, savedUID(lastMicFile) != current.uid {
+        save(current.uid, to: lastMicFile)  // where to go back to when a headset takes over
+    }
     let decision = decide(devices: devices, defaultInputID: currentID, lidClosed: hal.lidClosed(),
-                          prefer: options.prefer, paused: isPaused)
+                          prefer: options.prefer, lastUsed: savedUID(lastMicFile), paused: isPaused)
     guard case .switchTo(let target) = decision else {
         if case .keep(let reason) = decision { log("\(trigger): keeping input (\(reason))") }
         return true
     }
-    let current = devices.first { $0.id == currentID }
     let change = "\"\(current?.name ?? "?")\" -> \"\(target.name)\""
     if options.dryRun {
         log("\(trigger): [dry-run] would switch input \(change)")
@@ -148,10 +161,7 @@ func enforce(_ options: Options, trigger: String) -> Bool {
         }
         return true
     }
-    if let uid = current?.uid {  // remembered so `restore` can undo this switch
-        try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
-        try? uid.write(to: previousInputFile, atomically: true, encoding: .utf8)
-    }
+    if let current { save(current.uid, to: previousInputFile) }  // so `restore` can undo this switch
     let status = hal.setDefaultInput(target.id)
     log(status == noErr ? "\(trigger): switched input \(change)"
                         : "\(trigger): FAILED to switch input \(change) (OSStatus \(status))")
@@ -161,10 +171,17 @@ func enforce(_ options: Options, trigger: String) -> Bool {
 /// Registers the listeners and applies the policy once. The caller keeps the main queue running.
 func startWatching(_ options: Options) -> Bool {
     let triggers = [(kAudioHardwarePropertyDefaultInputDevice, "default input changed"),
-                    (kAudioHardwarePropertyDevices, "devices changed")]
+                    (kAudioHardwarePropertyDevices, "devices changed"),
+                    (kAudioHardwarePropertyServiceRestarted, "audio service restarted")]
     for (selector, trigger) in triggers {
         var addr = address(selector)
         let status = AudioObjectAddPropertyListenerBlock(systemObject, &addr, DispatchQueue.main) { _, _ in
+            if selector == kAudioHardwarePropertyServiceRestarted {
+                // Apple: when the audio service restarts, listeners must be added again. Exit so that
+                // launchd starts a fresh guard, instead of staying alive without protecting anything.
+                log("\(trigger): exiting to start over")
+                exit(1)
+            }
             _ = enforce(options, trigger: trigger)
         }
         guard status == noErr else {
@@ -178,8 +195,7 @@ func startWatching(_ options: Options) -> Bool {
 }
 
 func restore(_ options: Options) -> Bool {
-    let uid = (try? String(contentsOf: previousInputFile, encoding: .utf8))?
-        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let uid = savedUID(previousInputFile) ?? ""
     guard !uid.isEmpty, let device = hal.devices().first(where: { $0.uid == uid && $0.hasInput }) else {
         print("Nothing to restore: the guard has not switched the input, or that device is not connected.")
         return false
@@ -213,7 +229,7 @@ func printStatus(_ options: Options) {
     print("Lid closed:     \(hal.lidClosed() ? "yes" : "no")")
     print("Guard:          \(isPaused ? "paused" : "not paused")")
     switch decide(devices: devices, defaultInputID: inputID, lidClosed: hal.lidClosed(),
-                  prefer: options.prefer, paused: isPaused) {
+                  prefer: options.prefer, lastUsed: savedUID(lastMicFile), paused: isPaused) {
     case .keep(let reason): print("Would do now:   nothing (\(reason))")
     case .switchTo(let target): print("Would do now:   switch input to \"\(target.name)\"")
     }

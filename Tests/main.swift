@@ -35,8 +35,10 @@ let usbSpeaker = device(7, "Yeti Speaker", .other("usb"), input: false)
 func keeps(_ decision: Decision) -> Bool {
     if case .keep = decision { return true } else { return false }
 }
-func onHeadset(_ devices: [Device], lidClosed: Bool = false, prefer: [String] = []) -> Decision {
-    decide(devices: devices, defaultInputID: headsetMic.id, lidClosed: lidClosed, prefer: prefer)
+func onHeadset(_ devices: [Device], lidClosed: Bool = false, prefer: [String] = [],
+               lastUsed: Device? = nil) -> Decision {
+    decide(devices: devices, defaultInputID: headsetMic.id, lidClosed: lidClosed, prefer: prefer,
+           lastUsed: lastUsed?.uid)
 }
 
 check("Bluetooth mic is default -> built-in mic", onHeadset(laptop) == .switchTo(macMic))
@@ -58,6 +60,19 @@ check("virtual devices are never picked on their own", keeps(onHeadset([headsetM
 check("lid closed -> does not pick the muted built-in mic", keeps(onHeadset(laptop, lidClosed: true)))
 check("lid closed + preferred USB mic -> USB mic",
       onHeadset(laptop + [usbMic], lidClosed: true, prefer: ["Yeti"]) == .switchTo(usbMic))
+check("a USB mic was in use -> back to it, not to the built-in mic",
+      onHeadset(laptop + [usbMic], lastUsed: usbMic) == .switchTo(usbMic))
+check("...unless it was unplugged", onHeadset(laptop, lastUsed: usbMic) == .switchTo(macMic))
+check("...or --prefer says otherwise",
+      onHeadset(laptop + [usbMic], prefer: ["MacBook"], lastUsed: usbMic) == .switchTo(macMic))
+check("lid closed + a USB mic was in use -> USB mic",
+      onHeadset(laptop + [usbMic], lidClosed: true, lastUsed: usbMic) == .switchTo(usbMic))
+check("lid closed + the built-in mic was in use -> untouched",
+      keeps(onHeadset(laptop, lidClosed: true, lastUsed: macMic)))
+check("only physical microphones are worth going back to",
+      [macMic, usbMic].allSatisfy(\.isPhysicalMic)
+          && ![headsetMic, blackHole, macSpeakers, usbSpeaker, device(8, "iPhone", .other("ccwl"))]
+              .contains(where: \.isPhysicalMic))
 
 // MARK: - Back-off
 
@@ -187,6 +202,19 @@ reset()
 for _ in 0..<20 { headsetTakesOver(); _ = enforce(options, trigger: "test") }
 check("if another app keeps re-selecting the headset, the guard stops fighting", writes == backoff.maxSwitches)
 check("...and says so once", lines.filter { $0.contains("backing off") }.count == 1)
+
+connected = laptop + [usbMic]; simulatedInput = usbMic.id
+reset(); _ = enforce(options, trigger: "test")
+simulatedInput = blackHole.id; _ = enforce(options, trigger: "test")  // some app's virtual device passes by
+headsetTakesOver(); _ = enforce(options, trigger: "test")
+check("the guard goes back to the USB mic that was in use", simulatedInput == usbMic.id)
+connected = laptop; headsetTakesOver(); _ = enforce(options, trigger: "test")
+check("...and to the built-in mic once it is unplugged", simulatedInput == macMic.id)
+_ = enforce(options, trigger: "test")
+connected = laptop + [usbMic]; simulatedInput = usbMic.id
+_ = enforce(Options(command: "run", dryRun: true), trigger: "test")
+check("--dry-run does not update the last microphone", savedUID(lastMicFile) == macMic.uid)
+connected = laptop
 
 reset(); headsetTakesOver(); writeResult = kAudioHardwareUnspecifiedError
 check("a failed switch is reported", !enforce(options, trigger: "test") && lines.last?.contains("FAILED") == true)

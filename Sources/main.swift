@@ -20,7 +20,8 @@ let usage = """
       --dry-run        Never change the audio input; only log what would happen.
                        BTMICGUARD_DRY_RUN=1 in the environment forces this for every command.
       --prefer <name>  Input to switch to, matched by part of its name; repeat to give an order.
-                       Default: the Mac's built-in microphone (never while the lid is closed).
+                       Default: the last microphone in use that is not Bluetooth, or else the
+                       Mac's built-in one (never while the lid is closed).
     """
 
 do {

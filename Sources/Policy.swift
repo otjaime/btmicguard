@@ -21,6 +21,17 @@ struct Device: Equatable {
     let name: String
     let transport: Transport
     let hasInput: Bool
+
+    /// Worth going back to on its own. Virtual devices, AirPlay and an iPhone's microphone can be
+    /// silent or gone by then, so the guard only uses those through --prefer.
+    var isPhysicalMic: Bool {
+        guard hasInput else { return false }
+        switch transport {
+        case .builtIn: return true
+        case .bluetooth: return false
+        case .other(let code): return ["usb", "thun", "pci", "1394", "hdmi", "dprt", "eavb"].contains(code)
+        }
+    }
 }
 
 enum Decision: Equatable {
@@ -28,9 +39,10 @@ enum Decision: Equatable {
     case switchTo(Device)
 }
 
-/// Decides what the default input should be. It only ever moves *away* from a Bluetooth mic.
+/// Decides what the default input should be. It only ever moves *away* from a Bluetooth mic, to the
+/// first one connected of: the `prefer` names, the last mic in use (`lastUsed`, a UID), the built-in.
 func decide(devices: [Device], defaultInputID: UInt32, lidClosed: Bool,
-            prefer: [String] = [], paused: Bool = false) -> Decision {
+            prefer: [String] = [], lastUsed: String? = nil, paused: Bool = false) -> Decision {
     if paused { return .keep("guard is paused") }
     guard let current = devices.first(where: { $0.id == defaultInputID }) else {
         return .keep("no default input device")
@@ -49,9 +61,10 @@ func decide(devices: [Device], defaultInputID: UInt32, lidClosed: Bool,
             return .switchTo(match)
         }
     }
+    if let last = usable.first(where: { $0.uid == lastUsed }) { return .switchTo(last) }
     if let builtIn = usable.first(where: { $0.transport == .builtIn }) { return .switchTo(builtIn) }
-    return .keep(lidClosed ? "lid is closed and no preferred input is connected"
-                           : "no built-in or preferred input is connected")
+    return .keep(lidClosed ? "lid is closed and no preferred or recent input is connected"
+                           : "no preferred, recent or built-in input is connected")
 }
 
 /// Circuit breaker: if something keeps re-selecting the Bluetooth mic, stop fighting it for a
