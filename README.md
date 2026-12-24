@@ -14,7 +14,7 @@ En Bluetooth clásico, los audífonos tienen dos modos: uno para escuchar en alt
 
 Con Bluetooth clásico no se pueden tener las dos cosas a la vez. Con unos WF-1000XM6, el registro de macOS 26.6.2 solo ofrece en modo llamada los códecs CVSD y mSBC, sin estéreo. Lo que sí se puede es que la app use otro micrófono, y eso es lo que automatiza esta herramienta.
 
-Elegir el micrófono del Mac una vez en Configuración del Sistema no basta. En el equipo probado, macOS pasó la entrada a los audífonos en las tres conexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
+Elegir el micrófono del Mac una vez en Configuración del Sistema no basta. En el equipo probado, macOS pasó la entrada a los audífonos en todas las reconexiones observadas, aunque la entrada preferida era la del Mac. Por eso la herramienta vigila los cambios en vez de aplicar el ajuste una sola vez.
 
 **El costo:** te escucharán por el micrófono del Mac, o por el que usabas antes, y no por el de los audífonos. Si estás lejos del Mac o en un lugar ruidoso, puede convenirte más el de los audífonos: elígelo en la app o usa `pause`.
 
@@ -191,12 +191,12 @@ Además, ninguno de los dos programas importa funciones de captura de audio ni d
 
 - Que la app avise cuando otra usa el micrófono de los audífonos. Solo se probó con el audio simulado.
 - Que la app se abra de verdad al iniciar sesión. Quedó registrada para eso, pero no se cerró la sesión para verlo.
+- Que `make install` inicie la herramienta al iniciar sesión, por el mismo motivo.
 - Abrir el `.dmg` descargado en otro Mac, y la app en macOS 13, 14 y 15.
 - Usar el panel con VoiceOver.
 - Reuniones y llamadas reales: Granola junto a Meet o Zoom, y llamadas de WhatsApp.
 - Conectar los audífonos cuando una app ya está grabando.
 - El reposo, la tapa cerrada de verdad y varios días de uso.
-- Lo mismo con `make install`.
 - Volver a un micrófono USB real. Se probó con el audio simulado, porque no había uno conectado.
 - Que siga protegiendo después de un reinicio del servicio de audio. Vuelve a registrarse, como indica Apple, pero provocar ese reinicio pide la contraseña de administrador y corta todo el sonido.
 - Otros Mac, otras versiones de macOS y otros audífonos.
@@ -229,3 +229,7 @@ Esta es una versión mínima, de unas 800 líneas de Swift, pensada para leerse 
 `Sources/Policy.swift` contiene las reglas, sin tocar CoreAudio. `Sources/Guard.swift` habla con CoreAudio y `Sources/main.swift` es la línea de comandos. La app está en `App/`: reutiliza los dos primeros y agrega el panel y el ícono. `make app` la compila para el tipo de Mac en que lo ejecutas, y `make dmg` crea el instalador. La versión está en `App/Info.plist`.
 
 `make test` nunca cambia tu audio: bloquea la única función que escribe en el sistema y simula lo demás.
+
+## Licencia
+
+[MIT](LICENSE). Puedes usarlo, modificarlo y compartirlo si conservas el aviso de autoría. Se ofrece sin garantías.
